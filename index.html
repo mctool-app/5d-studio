@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Skin Studio — Minecraft Bedrock スキンパック作成ツール</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 上部スキンバー -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark">◆</span>
+        <span class="brand-title">Skin Studio</span>
+      </div>
+
+      <div class="skin-strip-wrap">
+        <div id="skinList" class="skin-list" aria-label="スキン一覧"></div>
+        <div class="skin-strip-actions">
+          <button type="button" id="moveSkinLeftBtn" class="btn btn-xs" title="選択スキンを左へ移動">◀</button>
+          <button type="button" id="moveSkinRightBtn" class="btn btn-xs" title="選択スキンを右へ移動">▶</button>
+          <button type="button" id="addSkinBtn" class="btn btn-xs" title="新規スキンを追加">＋ 追加</button>
+          <button type="button" id="dupSkinBtn" class="btn btn-xs" title="選択スキンを複製">複製</button>
+          <button type="button" id="deleteSkinBtn" class="btn btn-xs btn-danger-ghost" title="選択スキンを削除">削除</button>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button type="button" id="undoBtn" class="btn btn-xs" title="元に戻す (Ctrl+Z)" disabled>↶ 戻す</button>
+        <button type="button" id="redoBtn" class="btn btn-xs" title="やり直す (Ctrl+Y)" disabled>↷ やり直す</button>
+        <button type="button" id="saveProjBtn" class="btn btn-xs" title="プロジェクト全体をJSONで保存">JSON保存</button>
+        <button type="button" id="loadProjBtn" class="btn btn-xs" title="プロジェクトJSONを読み込む">JSON読込</button>
+        <input type="file" id="projFileInput" accept=".json,application/json" hidden>
+        <button type="button" id="exportBtn" class="btn btn-primary btn-sm">書き出し</button>
+      </div>
+    </header>
+
+    <!-- メイン作業領域 -->
+    <main class="workspace">
+      <!-- 3D ビューポート側 -->
+      <section class="viewport-pane">
+        <div class="viewport-toolbar">
+          <div class="tb-group" role="group" aria-label="視点プリセット">
+            <button type="button" class="tb-btn" data-preset="front">正面</button>
+            <button type="button" class="tb-btn" data-preset="back">背面</button>
+            <button type="button" class="tb-btn" data-preset="left">左</button>
+            <button type="button" class="tb-btn" data-preset="right">右</button>
+            <button type="button" class="tb-btn" data-preset="top">上</button>
+            <button type="button" class="tb-btn" data-preset="fit" title="全体フィット (F)">全体</button>
+            <button type="button" class="tb-btn" data-preset="reset" title="視点リセット (R)">リセット</button>
+            <button type="button" id="zoomOutBtn" class="tb-btn" title="縮小">−</button>
+            <button type="button" id="zoomInBtn" class="tb-btn" title="拡大">＋</button>
+          </div>
+
+          <div class="tb-group" role="group" aria-label="背景色">
+            <button type="button" class="tb-btn bg-chip bg-dark" data-bg="dark" title="ダーク背景">暗</button>
+            <button type="button" class="tb-btn bg-chip bg-gray" data-bg="gray" title="グレー背景">灰</button>
+            <button type="button" class="tb-btn bg-chip bg-light" data-bg="light" title="ライト背景">明</button>
+          </div>
+
+          <div class="tb-group" role="group" aria-label="表示切替">
+            <button type="button" id="toggleGrid" class="tb-btn">グリッド</button>
+            <button type="button" id="toggleAxes" class="tb-btn">軸</button>
+            <button type="button" id="toggleWireframe" class="tb-btn">ワイヤー</button>
+            <button type="button" id="toggleAlpha" class="tb-btn">透過</button>
+            <button type="button" id="toggleCull" class="tb-btn">カリング</button>
+            <button type="button" id="toggleDim" class="tb-btn">非選択減光</button>
+            <button type="button" id="togglePreviewFlipX" class="tb-btn" title="プレビュー座標をX軸反転して出力状態を確認">X反転確認</button>
+          </div>
+        </div>
+
+        <div id="viewport" class="viewport">
+          <canvas id="glCanvas"></canvas>
+
+          <div class="viewport-hud hud-bottom-left">
+            <span id="meshStats">モデル未読み込み</span>
+            <span class="hud-sep">|</span>
+            <span>正面: -Z（水色矢印）</span>
+          </div>
+          <div class="viewport-hud hud-bottom-right">
+            左ドラッグ: 回転 ／ 右・中・Shift+左ドラッグ: 平行移動 ／ ホイール: 拡大縮小
+          </div>
+        </div>
+      </section>
+
+      <!-- 右サイドパネル -->
+      <aside class="side-panel">
+        <nav class="panel-tabs" role="tablist">
+          <button type="button" class="panel-tab active" data-panel-tab="edit" role="tab">編集</button>
+          <button type="button" class="panel-tab" data-panel-tab="texture" role="tab">テクスチャ</button>
+          <button type="button" class="panel-tab" data-panel-tab="settings" role="tab">設定</button>
+        </nav>
+
+        <!-- タブ: 編集 -->
+        <div id="tab-edit" class="tab-pane">
+          <div class="panel-section">
+            <div class="btn-row">
+              <button type="button" id="importObjBtn" class="btn btn-sm">OBJ読込</button>
+              <button type="button" id="importImgBtn" class="btn btn-sm">画像読込</button>
+              <button type="button" id="clearModelBtn" class="btn btn-sm btn-danger-ghost">クリア</button>
+            </div>
+            <input type="file" id="objFileInput" accept=".obj,text/plain" hidden>
+            <input type="file" id="imgFileInput" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+          </div>
+
+          <div class="panel-section tree-section">
+            <div class="section-header">
+              <h2>ボーン階層</h2>
+              <button type="button" id="addBoneBtn" class="btn btn-xs">＋ ボーン</button>
+            </div>
+            <input type="text" id="boneSearchInput" class="input-sm full-width" placeholder="ボーン / グループ名を検索...">
+
+            <div id="bulkAssignBar" class="bulk-bar hidden">
+              <span id="bulkCount" class="bulk-count">0件選択</span>
+              <select id="bulkBoneSelect" class="input-sm"></select>
+              <button type="button" id="bulkAssignApplyBtn" class="btn btn-xs btn-primary">移動</button>
+              <button type="button" id="bulkClearBtn" class="btn btn-xs">解除</button>
+            </div>
+
+            <div id="boneTree" class="bone-tree"></div>
+            <p class="hint-text">Ctrl/Cmd+クリックで複数選択、Shift+クリックで範囲選択できます。</p>
+          </div>
+
+          <!-- 選択グループ情報（単一選択時） -->
+          <div id="groupInfoSection" class="panel-section hidden">
+            <h2>選択グループ</h2>
+            <div class="info-line"><span>名前</span><strong id="groupInfoName">-</strong></div>
+            <div class="info-line"><span>規模</span><span id="groupInfoFaces">-</span></div>
+            <label class="field-row">
+              <span>所属ボーン</span>
+              <select id="groupBoneSelect" class="input-sm"></select>
+            </label>
+          </div>
+
+          <!-- 選択ボーン編集 -->
+          <div id="boneEditorSection" class="panel-section hidden">
+            <div class="section-header">
+              <h2>ボーン編集</h2>
+              <button type="button" id="deleteBoneBtn" class="btn btn-xs btn-danger-ghost">ボーン削除</button>
+            </div>
+            <label class="field-row">
+              <span>名前</span>
+              <input type="text" id="boneNameInput" class="input-sm">
+            </label>
+            <label class="field-row">
+              <span>親ボーン</span>
+              <select id="boneParentSelect" class="input-sm"></select>
+            </label>
+
+            <div class="sub-label">ピボット座標（3Dギズモで自由移動）</div>
+            <div class="vec3-row">
+              <label class="vec3-field axis-x"><span>X</span><input type="number" id="pivotX" step="0.1"></label>
+              <label class="vec3-field axis-y"><span>Y</span><input type="number" id="pivotY" step="0.1"></label>
+              <label class="vec3-field axis-z"><span>Z</span><input type="number" id="pivotZ" step="0.1"></label>
+            </div>
+
+            <div class="section-header sub-header">
+              <h3>ロケーター</h3>
+              <button type="button" id="addLocatorBtn" class="btn btn-xs">＋ 追加</button>
+            </div>
+            <div id="locatorList" class="locator-list"></div>
+          </div>
+
+          <!-- スキン基本情報 -->
+          <div class="panel-section">
+            <h2>選択スキン情報</h2>
+            <label class="field-row">
+              <span>表示名</span>
+              <input type="text" id="skinNameInput" class="input-sm">
+            </label>
+            <label class="field-row">
+              <span>geometry</span>
+              <input type="text" id="skinGeoInput" class="input-sm">
+            </label>
+            <label class="field-row">
+              <span>texture</span>
+              <input type="text" id="skinTexInput" class="input-sm">
+            </label>
+            <label class="field-row">
+              <span>種別</span>
+              <select id="skinTypeSelect" class="input-sm">
+                <option value="free">free</option>
+                <option value="paid">paid</option>
+              </select>
+            </label>
+            <label class="field-row">
+              <span>OBJスケール</span>
+              <input type="number" id="skinScaleInput" class="input-sm" step="0.5" min="0.01">
+            </label>
+          </div>
+        </div>
+
+        <!-- タブ: テクスチャ -->
+        <div id="tab-texture" class="tab-pane hidden">
+          <div class="panel-section">
+            <div class="section-header">
+              <h2>テクスチャプレビュー</h2>
+              <div class="btn-row">
+                <button type="button" id="texUploadBtn" class="btn btn-xs">変更</button>
+                <button type="button" id="texDownloadBtn" class="btn btn-xs">PNG保存</button>
+                <button type="button" id="texResetBtn" class="btn btn-xs btn-danger-ghost">既定に戻す</button>
+              </div>
+            </div>
+
+            <div id="textureMeta" class="tex-meta">-</div>
+            <div id="textureWarning" class="tex-warn hidden"></div>
+
+            <div class="zoom-chips">
+              <button type="button" class="tb-btn" data-tex-zoom="fit">フィット</button>
+              <button type="button" class="tb-btn" data-tex-zoom="1">1×</button>
+              <button type="button" class="tb-btn" data-tex-zoom="2">2×</button>
+              <button type="button" class="tb-btn" data-tex-zoom="4">4×</button>
+              <button type="button" class="tb-btn" data-tex-zoom="8">8×</button>
+            </div>
+
+            <div class="checker-stage">
+              <img id="texturePreviewImg" alt="スキンテクスチャプレビュー">
+            </div>
+          </div>
+        </div>
+
+        <!-- タブ: 設定 -->
+        <div id="tab-settings" class="tab-pane hidden">
+          <div class="panel-section">
+            <h2>座標系・読み込み設定</h2>
+            <label class="field-row">
+              <span>OBJスケール（現在スキン）</span>
+              <input type="number" id="cfgModelScale" class="input-sm" step="0.5" min="0.01">
+            </label>
+            <p class="hint-text">Blender などで 1m = 1 単位として出力したモデルは 16 にすると 1 ブロック = 16px に一致します。</p>
+
+            <label class="check-row">
+              <input type="checkbox" id="cfgFlipXExport">
+              <span>出力時に X 軸を反転する（元サイト互換）</span>
+            </label>
+            <label class="check-row">
+              <input type="checkbox" id="cfgFlipLocatorX">
+              <span>ロケーターの X 座標も反転する</span>
+            </label>
+            <label class="check-row">
+              <input type="checkbox" id="cfgFlipWinding">
+              <span>反転時にポリゴンの巻き順も反転する</span>
+            </label>
+            <label class="check-row">
+              <input type="checkbox" id="cfgPreviewFlipX">
+              <span>プレビューにも X 反転を適用して確認する</span>
+            </label>
+          </div>
+
+          <div id="legacyMigrateBox" class="panel-section hidden">
+            <h2>旧データの移行</h2>
+            <p class="hint-text">ブラウザの localStorage に旧 Skin Studio のバックアップが見つかりました。</p>
+            <button type="button" id="migrateLegacyBtn" class="btn btn-sm full-width">旧データを追加読み込み</button>
+          </div>
+
+          <div class="panel-section">
+            <h2>データ管理</h2>
+            <p class="hint-text">作業状態はこのブラウザの IndexedDB に自動保存されます。</p>
+            <button type="button" id="resetWorkspaceBtn" class="btn btn-sm btn-danger full-width">プロジェクトを初期化</button>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- 書き出し & チェックモーダル -->
+  <div id="exportModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="exportModalTitle">
+    <div class="modal-dialog modal-lg">
+      <div class="modal-header">
+        <h2 id="exportModalTitle">書き出し &amp; 事前チェック</h2>
+        <button type="button" id="closeExportModalBtn" class="btn btn-xs" aria-label="閉じる">×</button>
+      </div>
+
+      <div class="modal-body">
+        <div class="modal-grid">
+          <div class="modal-card">
+            <h3>manifest.json</h3>
+            <label class="field-row"><span>パック名</span><input type="text" id="expPackName" class="input-sm"></label>
+            <label class="field-row"><span>説明</span><input type="text" id="expPackDesc" class="input-sm"></label>
+            <div class="field-row">
+              <span>バージョン</span>
+              <div class="ver-row">
+                <input type="number" id="expVerMajor" class="input-sm" min="0">
+                <span>.</span>
+                <input type="number" id="expVerMinor" class="input-sm" min="0">
+                <span>.</span>
+                <input type="number" id="expVerPatch" class="input-sm" min="0">
+              </div>
+            </div>
+            <div class="field-row">
+              <span>Header UUID</span>
+              <div class="uuid-row">
+                <input type="text" id="expHeaderUuid" class="input-sm">
+                <button type="button" id="regenHeaderUuidBtn" class="btn btn-xs">再生成</button>
+              </div>
+            </div>
+            <div class="field-row">
+              <span>Module UUID</span>
+              <div class="uuid-row">
+                <input type="text" id="expModuleUuid" class="input-sm">
+                <button type="button" id="regenModuleUuidBtn" class="btn btn-xs">再生成</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="modal-card">
+            <h3>geometry.json / アーカイブ</h3>
+            <label class="field-row">
+              <span>format_version</span>
+              <select id="expGeoVersion" class="input-sm">
+                <option value="1.8.0">1.8.0（互換・既定）</option>
+                <option value="1.12.0">1.12.0（minecraft:geometry）</option>
+              </select>
+            </label>
+            <label class="check-row"><input type="checkbox" id="expQuadWorkaround"><span>三角形の4頂点化（互換ワークアラウンド）</span></label>
+            <label class="check-row"><input type="checkbox" id="expFlipX"><span>出力時に X 軸を反転する</span></label>
+            <label class="check-row"><input type="checkbox" id="expFlipWinding"><span>反転時に面の巻き順も反転する</span></label>
+            <label class="check-row"><input type="checkbox" id="expFlipLocatorX"><span>ロケーターの X 座標も反転する</span></label>
+            <label class="field-row">
+              <span>ファイル形式</span>
+              <select id="expFormat" class="input-sm">
+                <option value="mcpack">.mcpack</option>
+                <option value="zip">.zip</option>
+              </select>
+            </label>
+            <label class="field-row"><span>ファイル名</span><input type="text" id="expFilename" class="input-sm"></label>
+            <label class="field-row">
+              <span>圧縮方式</span>
+              <select id="expCompression" class="input-sm">
+                <option value="deflate">DEFLATE（自動フォールバック）</option>
+                <option value="store">STORE（無圧縮）</option>
+              </select>
+            </label>
+            <div id="expDeflateNote" class="hint-text"></div>
+          </div>
+        </div>
+
+        <div class="modal-card">
+          <h3>skins.json</h3>
+          <div class="modal-grid">
+            <label class="field-row"><span>serialize_name</span><input type="text" id="expSerializeName" class="input-sm"></label>
+            <label class="field-row"><span>localization_name</span><input type="text" id="expLocalizationName" class="input-sm"></label>
+          </div>
+          <div class="table-wrap">
+            <table class="skins-table">
+              <thead>
+                <tr><th>#</th><th>表示名</th><th>geometry</th><th>texture</th><th>種別</th></tr>
+              </thead>
+              <tbody id="expSkinsTbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="modal-card">
+          <h3>書き出し前チェック</h3>
+          <ul id="validationList" class="validation-list"></ul>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" id="cancelExportBtn" class="btn btn-sm">キャンセル</button>
+        <button type="button" id="confirmExportBtn" class="btn btn-primary btn-sm">書き出しを実行</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 汎用確認モーダル -->
+  <div id="confirmModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+    <div class="modal-dialog modal-sm">
+      <div class="modal-header">
+        <h3 id="confirmTitle">確認</h3>
+      </div>
+      <div class="modal-body">
+        <p id="confirmMessage" class="confirm-msg"></p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="confirmCancelBtn" class="btn btn-sm">キャンセル</button>
+        <button type="button" id="confirmOkBtn" class="btn btn-primary btn-sm">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ドラッグ&ドロップオーバーレイ -->
+  <div id="dropOverlay" class="drop-overlay hidden">
+    <div class="drop-box">
+      <strong>ファイルをドロップして読み込み</strong>
+      <span>.obj（モデル）／ .png・.jpg・.webp（テクスチャ）／ .json（プロジェクト）</span>
+    </div>
+  </div>
+
+  <!-- トースト通知 -->
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+  <script src="js/math.js"></script>
+  <script src="js/zip.js"></script>
+  <script src="js/obj-parser.js"></script>
+  <script src="js/default-assets.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/renderer.js"></script>
+  <script src="js/ui.js"></script>
+</body>
+</html>
